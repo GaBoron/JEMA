@@ -28,7 +28,7 @@ JEMA encodes and reconstructs PCM. Upstream source separation, playback, mixing,
 
 ## Performance
 
-On six full-length recordings with six stereo tracks each, JEMA 1.0.0 reduced storage from **2.79 GB of raw PCM to 1.70 GB**, saving **39.18%**. In a three-recording high-compression test on the benchmark machine, encoding took **22.7–24.2 seconds per audio minute**, and two-second unbuffered reads had a P99 of **43.2–48.2 ms**. [Benchmark methods and raw PCM results](BENCHMARKS.md)
+On .NET 10, JEMA reduced five full-length recordings with six stereo tracks each from **2.40 GB to 1.54 GB**, saving **35.54%**. With the high-compression profile, three of those recordings took **14.54–14.88 seconds per audio minute** to encode. Unbuffered reads of two seconds of audio had a P99 of **34.55–41.65 ms**. [Benchmark methods and raw PCM results](BENCHMARKS.md)
 
 ## Documentation
 

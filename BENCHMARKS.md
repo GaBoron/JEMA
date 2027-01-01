@@ -1,89 +1,102 @@
-# JEMA v1 benchmarks
+# JEMA benchmarks on .NET 10
 
-JEMA 1.0.0 reduced the six full-length six-stereo-track inputs from 2,789,107,248 bytes of uncompressed Float32 PCM to 1,696,471,794 bytes, saving **39.18%**. All reported JEMA encodes recovered the original PCM byte for byte.
+The default profile saved **35.54%** across five complete six-track recordings. The CLI verified all eleven encodes byte for byte against their Float32 PCM inputs.
+
+## Workload
+
+The Release builds use .NET SDK 10.0.405, C# 14, .NET 10.0.16 x64, System.IO.Hashing 10.0.16 and ZstdSharp.Port 0.9.1. The test machine runs Windows build 26300 on an Intel Core i9-14900HX with 32 GiB RAM and NVMe storage.
+
+The five inputs are 48 kHz recordings from the SPW Track Mix standard separation cache, labeled by increasing duration. Each recording has six stereo tracks (48 bytes per frame). The CLI decoded the cached files to interleaved Float32 PCM before timing. All sizes below count newly encoded archives including headers and indexes, without optional metadata. The source recordings are local and are not distributed.
 
 ## Storage
 
-The default encoder uses 8192-frame blocks, Zstandard level 5, and adaptive predictors up to order 16. Raw sizes are the interleaved PCM byte counts. JEMA sizes include the complete file header, block data, and index. The benchmark files have no optional metadata payloads.
+The default encoder uses 8192-frame blocks, Zstandard level 5, adaptive prediction up to order 16 and one worker.
 
-| Input | Raw PCM bytes | JEMA 1.0.0 bytes | Space saved |
+| Recording | Raw PCM bytes | JEMA bytes | Space saved |
 | --- | ---: | ---: | ---: |
-| stem-01 | 328,059,936 | 202,432,688 | 38.29% |
-| stem-02 | 254,422,464 | 148,488,371 | 41.64% |
-| stem-03 | 473,005,344 | 310,032,759 | 34.45% |
-| stem-04 | 679,076,688 | 426,578,039 | 37.18% |
-| stem-05 | 573,688,752 | 325,433,694 | 43.27% |
-| stem-06 | 480,854,064 | 283,506,243 | 41.04% |
-| **Six-track total** | **2,789,107,248** | **1,696,471,794** | **39.18%** |
-| uvr-two | 31,752,000 | 20,344,098 | 35.93% |
-| album-raw | 184,405,216 | 72,591,328 | 60.63% |
-| album-dsp | 184,405,216 | 73,812,565 | 59.97% |
-| recorded-float | 128,425,568 | 93,479,213 | 27.21% |
+| mix-01 | 430,665,168 | 279,015,922 | 35.21% |
+| mix-02 | 454,557,696 | 300,143,269 | 33.97% |
+| mix-03 | 480,492,144 | 295,654,727 | 38.47% |
+| mix-04 | 492,345,504 | 313,263,316 | 36.37% |
+| mix-05 | 538,705,920 | 356,777,255 | 33.77% |
+| **Total** | 2,396,766,432 | 1,544,854,489 | 35.54% |
+
+The synthetic controls use 44.1 kHz, one stereo track and one mono track. Each input contains 32 blocks. Random words use raw payloads, so the header and index add 820 bytes. The controls are excluded from the recording totals.
+
+| Control | Raw PCM bytes | JEMA bytes | Space saved |
+| --- | ---: | ---: | ---: |
+| repeated | 3,145,728 | 126,339 | 95.98% |
+| one-repeated-track | 3,145,728 | 1,572,614 | 50.01% |
+| random-words | 3,145,728 | 3,146,548 | -0.03% |
 
 ## Playback workload
 
-Measurements use Windows build 26300, Intel Core i9-14900HX, 32 GiB RAM, an NVMe SSD, and .NET 8.0.34 x64. The benchmark reads all six stereo tracks from stem-01 in 88200-frame windows, covering two seconds of audio at 44.1 kHz. JEMA timing includes index lookup, decompression, inverse prediction, and block integrity validation.
+Each request reads all twelve channels of mix-01 for two seconds (96,000 frames). The benchmark primes the read path once and uses a fixed seed for random offsets. Raw PCM runs use 1,000 requests and JEMA runs use 500. JEMA timings include index access, decompression, inverse prediction and integrity checks.
 
-The warm runs read the complete file first. Unbuffered runs bypass the Windows file data cache with 4096-byte alignment. Each raw PCM row has 1000 requests and each JEMA row has 500 requests, using the same seed and sampling method. These are offline read timings for the measured machine. Host playback, concurrent application load, and other operating systems remain outside the measurements.
+Warm runs read the file into the OS cache first. Unbuffered runs bypass the Windows file data cache with 4096-byte alignment. These offline measurements exclude host playback and mixing.
 
 | I/O regime | Format | P50 | P95 | P99 | Maximum |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Warm | Raw PCM | 0.75 ms | 1.05 ms | 1.25 ms | 1.53 ms |
-| Warm | JEMA 1.0.0 | 30.29 ms | 35.52 ms | 42.91 ms | 66.86 ms |
-| Unbuffered | Raw PCM | 1.52 ms | 1.78 ms | 1.91 ms | 2.07 ms |
-| Unbuffered | JEMA 1.0.0 | 36.36 ms | 42.01 ms | 50.04 ms | 60.69 ms |
-
-The application workload reads two seconds of synchronized PCM and maintains about one-third of a second of lookahead. The local screening threshold was 80 ms P99. [Playback prefetch reference](https://github.com/GaBoron/SPW-Track-Mix/blob/5f18418/src/main/java/dev/gaboron/spwtrackmix/BassSourceDsp.java#L188-L210)
+| Warm | Raw PCM | 0.65 ms | 0.79 ms | 0.91 ms | 1.16 ms |
+| Warm | JEMA | 19.86 ms | 22.97 ms | 28.71 ms | 43.16 ms |
+| Unbuffered | Raw PCM | 1.27 ms | 1.47 ms | 1.62 ms | 22.98 ms |
+| Unbuffered | JEMA | 22.16 ms | 25.34 ms | 30.13 ms | 49.61 ms |
 
 ## Encoding time budget
 
-Default single-worker encoding took 16.14–18.26 seconds per minute of audio across the six full-length sources. The high-compression measurements use 16384-frame blocks, Zstandard level 13, deep prediction, and four workers. The timed command covers process startup, PCM reads, compression, and archive writes. The separate verification runs take place after timing.
+Each encode was timed once from process launch through exit, including PCM reads and archive writes. Verification ran separately. The default profile took **14.43–15.13 seconds per audio minute**.
 
-| Input | Raw PCM bytes | JEMA 1.0.0 bytes | Audio duration | Encode time | Seconds per audio minute | Unbuffered two-second read P99 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| stem-03 | 473,005,344 | 308,377,931 | 223.45 s | 88.91 s | 23.87 | 48.20 ms |
-| stem-04 | 679,076,688 | 424,239,301 | 320.80 s | 129.52 s | 24.22 | 43.24 ms |
-| stem-06 | 480,854,064 | 280,484,108 | 227.16 s | 85.94 s | 22.70 | 46.91 ms |
+| Recording | Duration | Default bytes | Encode time | Seconds per audio minute |
+| --- | ---: | ---: | ---: | ---: |
+| mix-01 | 186.92 s | 279,015,922 | 44.98 s | 14.44 |
+| mix-02 | 197.29 s | 300,143,269 | 47.46 s | 14.43 |
+| mix-03 | 208.55 s | 295,654,727 | 51.62 s | 14.85 |
+| mix-04 | 213.69 s | 313,263,316 | 53.89 s | 15.13 |
+| mix-05 | 233.81 s | 356,777,255 | 56.66 s | 14.54 |
 
-All three met the local targets of 60 seconds per minute to encode and 80 ms P99 for unbuffered reads. Wall time depends on CPU capacity, storage, and concurrent work.
+The high-compression profile uses 16384-frame blocks, Zstandard level 13, deep prediction and four workers. The shortest, median and longest recordings each received 500 unbuffered two-second reads.
 
-## Corpus
+| Recording | Duration | High-compression bytes | Encode time | Seconds per audio minute | Read P99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| mix-01 | 186.92 s | 276,552,014 | 45.31 s | 14.54 | 41.65 ms |
+| mix-03 | 208.55 s | 293,931,671 | 51.73 s | 14.88 | 34.55 ms |
+| mix-05 | 233.81 s | 353,607,086 | 57.90 s | 14.86 | 35.75 ms |
 
-| ID | Material | Rate | Channels per track |
-| --- | --- | ---: | --- |
-| stem-01 through stem-06 | Six complete songs separated by BS-RoFormer SW Fixed | 44100 | 2,2,2,2,2,2 |
-| uvr-two | A 45-second excerpt separated by UVR-MDX-NET-Inst_HQ_3 | 44100 | 2,2 |
-| album-raw | Four resampled studio stems from AlbumDB | 48000 | 1,1,1,1 |
-| album-dsp | The same studio stems with a two-tap Float32 filter | 48000 | 1,1,1,1 |
-| recorded-float | Calibrated stereo field recording from a Chalmers study | 48000 | 2 |
-
-The six-stem inputs use a 44.1 kHz Float32 stereo mix, checkpoint revision `a443a2985534b3bc815ef54a5d446c6a0390f974`, and CUDA Float16 inference with ordinary overlap. Interleave vocals, drums, bass, guitar, piano, and other in that order. The second separator uses seconds 10–55 of the stem-02 mix, with vocals before instrumental. [Separation worker](https://github.com/GaBoron/SPW-Track-Mix/blob/5f18418/src/main/resources/trackmix/separate.py)
-
-The four-stem files use `bass.wav`, `guitar_acoustic_r.wav`, `viola.wav`, and `vox_outro.wav` from AlbumDB's *It Ain't Easy (To Mend A Heart)*, decoded to 48 kHz mono Float32 and truncated to the shortest lane. The DSP version applies `f32(f32(0.7937*x[t]) - f32(0.1731*x[t-1]))` with a zero initial predecessor. The field recording is `stimuli/indoor_multitone.wav`, extracted as Float32 PCM without conversion. [AlbumDB](https://zenodo.org/records/19683001) · [Chalmers dataset](https://zenodo.org/records/16901844)
+All three high-compression runs met both local targets of 60 seconds per audio minute and 80 ms P99. Wall time depends on CPU capacity, storage and concurrent work. [Playback prefetch reference](https://github.com/GaBoron/SPW-Track-Mix/blob/5f18418/src/main/java/dev/gaboron/spwtrackmix/BassSourceDsp.java#L188-L210)
 
 ## Reproduce
 
-The measurements above use v1.0.0 and .NET 8. To run the same workload on the current .NET 10 build on Windows, supply a 44.1 kHz six-stereo-track interleaved Float32 input named `stems.f32le`.
+Supply 48 kHz Float32 PCM with six interleaved stereo tracks as `stems.f32le` on Windows. Use a fresh output directory for the generated controls. The controls require Python and NumPy.
 
 ```powershell
 dotnet build src/Jema.Tool -c Release
 dotnet build research/Bench -c Release
 $tool = 'src/Jema.Tool/bin/Release/net10.0/Jema.Tool.dll'
 $bench = 'research/Bench/bin/Release/net10.0/Bench.dll'
-dotnet $tool encode stems.f32le stems.jema 44100 2,2,2,2,2,2
-dotnet $tool verify stems.jema stems.f32le
-
-dotnet $bench raw stems.f32le stems.jema 1000 0 88200
-dotnet $bench jema stems.f32le stems.jema 500 0 88200
-dotnet $bench raw stems.f32le stems.jema 1000 4096 88200
-dotnet $bench jema stems.f32le stems.jema 500 4096 88200
-
+$audioSeconds = (Get-Item stems.f32le).Length / (48000 * 48)
 $elapsed = Measure-Command {
-    dotnet $tool encode stems.f32le compact.jema 44100 2,2,2,2,2,2 16384 13 --deep-prediction --workers=4
+    dotnet $tool encode stems.f32le stems.jema 48000 2,2,2,2,2,2
 }
 if ($LASTEXITCODE -ne 0) { throw 'Encoding failed.' }
-$audioSeconds = (Get-Item stems.f32le).Length / (44100 * 48)
+$elapsed.TotalSeconds * 60 / $audioSeconds
+dotnet $tool verify stems.jema stems.f32le
+
+dotnet $bench raw stems.f32le stems.jema 1000 0 96000
+dotnet $bench jema stems.f32le stems.jema 500 0 96000
+dotnet $bench raw stems.f32le stems.jema 1000 4096 96000
+dotnet $bench jema stems.f32le stems.jema 500 4096 96000
+
+$elapsed = Measure-Command {
+    dotnet $tool encode stems.f32le compact.jema 48000 2,2,2,2,2,2 16384 13 --deep-prediction --workers=4
+}
+if ($LASTEXITCODE -ne 0) { throw 'Encoding failed.' }
 $elapsed.TotalSeconds * 60 / $audioSeconds
 dotnet $tool verify compact.jema stems.f32le
-dotnet $bench jema stems.f32le compact.jema 500 4096 88200
+dotnet $bench jema stems.f32le compact.jema 500 4096 96000
+
+python research/controls.py controls
+foreach ($name in 'repeated', 'one-repeated-track', 'random-words') {
+    dotnet $tool encode "controls/$name.f32le" "controls/$name.jema" 44100 2,1
+    dotnet $tool verify "controls/$name.jema" "controls/$name.f32le"
+}
 ```
