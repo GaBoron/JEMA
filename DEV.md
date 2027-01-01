@@ -1,10 +1,11 @@
 # Developer guide
 
-JEMA uses the .NET 8 SDK and runtime. The reference library accepts streams and byte spans. Its PCM contract is independent of the .NET type `float`, which lets callers preserve all bit patterns.
+The library, CLI and benchmark target .NET 10 LTS (`net10.0`) and C# 14. Install the .NET 10 SDK and build from the repository root. `global.json` selects the latest installed stable 10.0 SDK feature band. The reference library accepts streams and byte spans. Its PCM contract is independent of the .NET type `float`, which lets callers preserve all bit patterns.
 
 ```sh
 dotnet build src/Jema.Tool -c Release
 dotnet build research/Bench -c Release
+python test/bit_planes.py src/Jema.Tool/bin/Release/net10.0/Jema.Tool.dll
 ```
 
 The tool project builds the `Jema` library automatically. The portable CLI archive includes the library and its managed dependencies. [Third-party notices](THIRD-PARTY-NOTICES.md)

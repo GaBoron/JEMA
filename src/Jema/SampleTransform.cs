@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Jema;
 
@@ -192,10 +194,20 @@ internal sealed class SampleTransform(PcmLayout layout, int blockBytes)
             {
                 int wordIndex = lane * frames + group * 8;
                 int planeIndex = lane * groups + group;
-                ulong a = Transpose(ReadPlanes(input, plane, planeIndex));
-                ulong b = Transpose(ReadPlanes(input, plane, planeIndex + 8 * plane));
-                ulong c = Transpose(ReadPlanes(input, plane, planeIndex + 16 * plane));
-                ulong d = Transpose(ReadPlanes(input, plane, planeIndex + 24 * plane));
+                ulong a = ReadPlanes(input, plane, planeIndex);
+                ulong b = ReadPlanes(input, plane, planeIndex + 8 * plane);
+                ulong c = ReadPlanes(input, plane, planeIndex + 16 * plane);
+                ulong d = ReadPlanes(input, plane, planeIndex + 24 * plane);
+                if (Avx2.IsSupported)
+                {
+                    var planes = Vector256.Create(a, b, c, d);
+                    JoinBytes(Transpose(planes)).StoreUnsafe(ref words[wordIndex]);
+                    continue;
+                }
+                a = Transpose(a);
+                b = Transpose(b);
+                c = Transpose(c);
+                d = Transpose(d);
                 for (int i = 0; i < 8; i++)
                     words[wordIndex + i] = (uint)((byte)(a >> (i * 8)) | (byte)(b >> (i * 8)) << 8
                         | (byte)(c >> (i * 8)) << 16 | (byte)(d >> (i * 8)) << 24);
@@ -219,6 +231,25 @@ internal sealed class SampleTransform(PcmLayout layout, int blockBytes)
         for (int i = 0; i < 8; i++)
             value |= (ulong)source[start + i * stride] << (8 * i);
         return value;
+    }
+
+    // Separate the low and high halves of each byte plane, then interleave
+    // the four byte columns within each 128-bit half to recover eight words.
+    private static Vector256<uint> JoinBytes(Vector256<ulong> planes)
+    {
+        var halves = Avx2.PermuteVar8x32(planes.AsInt32(), Vector256.Create(0, 2, 4, 6, 1, 3, 5, 7));
+        var mask = Vector128.Create((byte)0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15);
+        return Avx2.Shuffle(halves.AsByte(), Vector256.Create(mask)).AsUInt32();
+    }
+
+    private static Vector256<ulong> Transpose(Vector256<ulong> x)
+    {
+        var exchange = (x ^ (x >> 7)) & Vector256.Create(0x00aa00aa00aa00aaUL);
+        x ^= exchange ^ (exchange << 7);
+        exchange = (x ^ (x >> 14)) & Vector256.Create(0x0000cccc0000ccccUL);
+        x ^= exchange ^ (exchange << 14);
+        exchange = (x ^ (x >> 28)) & Vector256.Create(0x00000000f0f0f0f0UL);
+        return x ^ exchange ^ (exchange << 28);
     }
 
     private static ulong Transpose(ulong x)

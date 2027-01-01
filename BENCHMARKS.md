@@ -63,13 +63,13 @@ The four-stem files use `bass.wav`, `guitar_acoustic_r.wav`, `viola.wav`, and `v
 
 ## Reproduce
 
-From the v1.0.0 source tree on Windows, supply a 44.1 kHz six-stereo-track interleaved Float32 input named `stems.f32le`.
+The measurements above use v1.0.0 and .NET 8. To run the same workload on the current .NET 10 build on Windows, supply a 44.1 kHz six-stereo-track interleaved Float32 input named `stems.f32le`.
 
 ```powershell
 dotnet build src/Jema.Tool -c Release
 dotnet build research/Bench -c Release
-$tool = 'src/Jema.Tool/bin/Release/net8.0/Jema.Tool.dll'
-$bench = 'research/Bench/bin/Release/net8.0/Bench.dll'
+$tool = 'src/Jema.Tool/bin/Release/net10.0/Jema.Tool.dll'
+$bench = 'research/Bench/bin/Release/net10.0/Bench.dll'
 dotnet $tool encode stems.f32le stems.jema 44100 2,2,2,2,2,2
 dotnet $tool verify stems.jema stems.f32le
 
