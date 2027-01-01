@@ -6,7 +6,7 @@ JEMA stores synchronized Float32 audio tracks in a single lossless `.jema` file.
 
 ## Get started
 
-Download and extract the [JEMA v1.0.0 CLI archive](https://github.com/GaBoron/JEMA/releases/tag/v1.0.0). That release requires the .NET 8 runtime. [Current source builds](DEV.md) require .NET 10 LTS. Input is little-endian Float32 PCM, interleaved by frame and ordered by track and channel within each frame.
+Download and extract the [JEMA v2.0.0 CLI archive](https://github.com/GaBoron/JEMA/releases/tag/v2.0.0). The CLI requires the .NET 10 LTS runtime. [Current source builds](DEV.md) require the .NET 10 SDK. Input is little-endian Float32 PCM, interleaved by frame and ordered by track and channel within each frame.
 
 ```sh
 dotnet Jema.Tool.dll encode stems.f32le stems.jema 44100 2,2,1
